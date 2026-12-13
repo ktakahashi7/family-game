@@ -83,7 +83,7 @@
 
   /* ④ 宝箱：8箱の中身をシャッフル（'again' は「もう一回」） */
   const TREASURE = [50, 30, 20, 10, 0, 0, -30, 'again'];
-  const counted = (t) => t.picks.filter((i) => t.boxes[i] !== 'again');
+  const counted = (t) => (t.picks || []).filter((i) => t.boxes[i] !== 'again');
   const treasureScore = (t) => counted(t).reduce((a, i) => a + t.boxes[i], 0);
   function shuffleTreasure(rand = Math.random) {
     const a = TREASURE.slice();
@@ -101,7 +101,7 @@
       if (i === 0 || p.ball.cs !== fin[i - 1].ball.cs) rank = i + 1;
       out[p.id] = { rank, score: rank <= 5 ? PTS[rank - 1] : 10 };
     });
-    players.forEach((p) => { if (!out[p.id]) out[p.id] = { rank: null, score: p.ball && !p.ball.pending ? 10 : 0 }; });
+    players.forEach((p) => { if (!out[p.id]) out[p.id] = { rank: null, score: p.ball && !p.ball.pending && !p.ball.pass ? 10 : 0 }; });
     return out;
   }
 

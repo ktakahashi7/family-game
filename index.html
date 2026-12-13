@@ -52,6 +52,9 @@ input[type=text]{font:inherit;font-size:18px;min-height:52px;border-radius:14px;
 .game svg{flex:none;width:56px;height:56px}
 .game b{display:block;font-size:19px}.game small{color:var(--mute);font-weight:500;font-size:14px}
 .game.done{opacity:.55}
+.grow{display:flex;gap:8px;align-items:stretch}
+.grow .game{flex:1}
+.pass{flex:none;min-height:0;padding:0 14px;font-size:15px;background:transparent;color:var(--mute);border:2px solid var(--line);border-radius:20px}
 .game .st{margin-left:auto;flex:none;font-size:14px;color:var(--teal)}
 .stage{position:relative;aspect-ratio:1;border-radius:24px;overflow:hidden;background:var(--card);border:2px solid var(--line);margin:8px 0 16px}
 #pad{position:absolute;inset:0;width:100%;height:100%;touch-action:none;
@@ -82,6 +85,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}
 th,td{padding:8px 6px;border-bottom:2px solid var(--line);text-align:right;white-space:nowrap}
 th:nth-child(2),td:nth-child(2){text-align:left}
 .scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 3px}}
 .note{font-size:13px;color:var(--mute);margin-top:12px}
 .dlg{position:fixed;inset:0;background:rgb(0 0 0 / .5);display:grid;place-items:center;padding:20px;z-index:9}
 .dlg[hidden]{display:none}
@@ -123,6 +127,7 @@ th:nth-child(2),td:nth-child(2){text-align:left}
     <b>進行役メニュー</b>
     <p class="note" id="progressNote" style="margin:4px 0 12px"></p>
     <div class="row">
+      <button id="toProgress" class="sub" style="flex:1">途中経過</button>
       <button id="toResults" class="teal" style="flex:1">結果発表へ</button>
       <button id="resetBtn" class="sub">リセット</button>
     </div>
@@ -175,7 +180,7 @@ th:nth-child(2),td:nth-child(2){text-align:left}
 <!-- ⑤ 玉転がし -->
 <section id="ball" hidden>
   <h2>玉転がし</h2>
-  <p class="lead">スマホを水平に持って傾け、ボールを手前から向こうのゴールへ。穴に落ちたら、通った旗のところからやり直し。制限時間30秒！</p>
+  <p class="lead">スマホを水平に持って傾け、ボールを手前から左上のゴールへ。穴に落ちたら、通った旗のところからやり直し。制限時間30秒！</p>
   <div class="hud"><span id="bMode">画面の向きは縦に固定してね</span><span id="bTime">0.00秒</span></div>
   <div class="stage tall" id="bStage"><canvas id="course"></canvas><div class="over" id="bOver"></div></div>
   <button id="bBtn" class="wide">準備OK！ スタート</button>
@@ -190,6 +195,15 @@ th:nth-child(2),td:nth-child(2){text-align:left}
   </div>
   <div style="height:16px"></div>
   <button class="wide" id="savedNext">つぎへ</button>
+</section>
+
+<!-- 途中経過（進行役用） -->
+<section id="progress" hidden>
+  <h2>途中経過</h2>
+  <p class="lead">今の時点の暫定順位です。「-」はまだ挑戦していないゲームです。</p>
+  <div class="card scroll"><table><thead><tr><th>順位</th><th>なまえ</th><th>笑顔</th><th>丸</th><th>時間</th><th>宝箱</th><th>玉</th><th>暫定</th></tr></thead><tbody id="pbody"></tbody></table></div>
+  <p class="note">宝箱は3個目（？の箱）を含めずに計算しています。玉転がしの点は、ここまでに遊んだ人の中での順位です。どちらも結果発表で確定します。</p>
+  <button class="sub wide" data-go="lobby">参加者一覧にもどる</button>
 </section>
 
 <!-- 結果発表 -->
@@ -307,7 +321,9 @@ const KEYS = GAMES.map((g) => g.id);
 let ballMap = {};
 const calcBall = () => (ballMap = Scoring.ballPoints(state.players));
 const total = (p) => (p.smile?.score || 0) + (p.circle?.score || 0) + (p.time?.score || 0) + (p.treasure?.score || 0) + (ballMap[p.id]?.score || 0);
-const doneCount = (p) => KEYS.filter((k) => p[k] && !p[k].pending).length;
+// 完了扱い：記録済み・パス・途中でやめたタイム/玉転がし（再挑戦不可）。宝箱だけは途中から続けられる
+const isDone = (p, k) => !!p[k] && (!p[k].pending || k !== 'treasure');
+const doneCount = (p) => KEYS.filter((k) => isDone(p, k)).length;
 
 function show(id) {
   document.querySelectorAll('main > section').forEach((s) => (s.hidden = s.id !== id));
@@ -330,7 +346,7 @@ function ask(text) {
 function renderLobby() {
   const ps = state.players;
   $('plist').innerHTML = ps.map((p, i) => `<li><span class="badge">${i + 1}</span><span class="nm">${esc(p.name)}</span>
-    <span class="dots" aria-label="${doneCount(p)}/5 完了">${KEYS.map((k) => `<i class="${p[k] && !p[k].pending ? 'on' : ''}"></i>`).join('')}</span>
+    <span class="dots" aria-label="${doneCount(p)}/5 完了">${KEYS.map((k) => `<i class="${isDone(p, k) ? 'on' : ''}"></i>`).join('')}</span>
     <button data-play="${esc(p.id)}">${doneCount(p) === 5 ? '完了' : 'あそぶ'}</button></li>`).join('');
   const all = ps.filter((p) => doneCount(p) === 5).length;
   $('progressNote').textContent = ps.length ? `${ps.length}人中 ${all}人が5つとも完了` : 'まだ参加者がいません';
@@ -349,6 +365,28 @@ $('plist').addEventListener('click', (e) => {
   const b = e.target.closest('[data-play]'); if (!b) return;
   cur = state.players.find((p) => p.id === b.dataset.play); show('menu');
 });
+$('toProgress').addEventListener('click', () => {
+  // 宝箱の3個目は伏せたまま（見えている箱だけで計算）
+  const bm = Scoring.ballPoints(state.players.map((p) => (p.ball && p.ball.pending ? { ...p, ball: null } : p)));
+  const tVis = (p) => {
+    if (!p.treasure || p.treasure.pass) return 0;
+    const c = Scoring.counted(p.treasure), vis = c.length >= 3 ? c.slice(0, 2) : c;
+    return vis.reduce((a, i) => a + p.treasure.boxes[i], 0);
+  };
+  const tCell = (p) => {
+    if (!p.treasure) return '-';
+    if (p.treasure.pass) return 'パス';
+    return Scoring.counted(p.treasure).length >= 3 ? `${tVis(p)}+？` : `${tVis(p)}…`;
+  };
+  const rows = state.players.map((p) => {
+    const b = p.ball && !p.ball.pending ? bm[p.id].score : 0;
+    const sum = (p.smile?.score || 0) + (p.circle?.score || 0) + (p.time?.pending ? 0 : p.time?.score || 0) + tVis(p) + b;
+    return { p, b, sum };
+  }).sort((a, b) => b.sum - a.sum);
+  rows.forEach((r, i) => (r.rank = i && r.sum === rows[i - 1].sum ? rows[i - 1].rank : i + 1));
+  $('pbody').innerHTML = rows.map(({ p, b, sum, rank }) => `<tr><td>${rank}</td><td>${esc(p.name)}</td><td>${cell(p, 'smile', p.smile?.score)}</td><td>${cell(p, 'circle', p.circle?.score)}</td><td>${p.time?.pending ? 0 : cell(p, 'time', p.time?.score)}</td><td>${tCell(p)}</td><td>${p.ball?.pending ? 0 : cell(p, 'ball', b)}</td><td><b>${sum}</b></td></tr>`).join('') || '<tr><td colspan="8" style="text-align:center">まだ参加者がいません</td></tr>';
+  show('progress');
+});
 $('resetBtn').addEventListener('click', async () => {
   if (await ask('参加者と記録をすべて消して、最初からやり直しますか？')) { state = { players: [] }; save(); renderLobby(); }
 });
@@ -362,11 +400,21 @@ $('toResults').addEventListener('click', async () => {
 function renderMenu() {
   $('menuTitle').textContent = `${cur.name} さんの番`;
   $('gameList').innerHTML = GAMES.map((g) => {
-    const d = cur[g.id] && !cur[g.id].pending;
-    return `<button class="game ${d ? 'done' : ''}" data-game="${g.id}" ${d ? 'disabled' : ''}>${g.icon}<span><b>${g.name}</b><small>${g.desc}</small></span><span class="st">${d ? '記録済み' : ''}</span></button>`;
+    const d = isDone(cur, g.id), started = g.id === 'treasure' && cur.treasure && cur.treasure.picks.length;
+    const st = d ? (cur[g.id].pass ? 'パス' : '記録済み') : started ? 'つづきから' : '';
+    return `<div class="grow"><button class="game ${d ? 'done' : ''}" data-game="${g.id}" ${d ? 'disabled' : ''}>${g.icon}<span><b>${g.name}</b><small>${g.desc}</small></span><span class="st">${st}</span></button>${d || started ? '' : `<button class="pass" data-pass="${g.id}">パス</button>`}</div>`;
   }).join('');
 }
-$('gameList').addEventListener('click', (e) => {
+$('gameList').addEventListener('click', async (e) => {
+  const ps = e.target.closest('[data-pass]');
+  if (ps) {
+    const g = GAMES.find((x) => x.id === ps.dataset.pass);
+    if (await ask(`「${g.name}」をパスしますか？ このゲームは0点になり、あとから挑戦できません。`)) {
+      cur[g.id] = { pass: true, score: 0, picks: [] }; save(); SFX.oops(); renderMenu();
+      if (doneCount(cur) === 5) show('lobby');
+    }
+    return;
+  }
   const b = e.target.closest('[data-game]'); if (!b || b.disabled) return;
   const id = b.dataset.game;
   if (id === 'smile') { resetSmile(); show('smile'); }
@@ -531,9 +579,9 @@ $('chests').addEventListener('click', (e) => {
 /* ---------- ⑤ 玉転がし ---------- */
 // コース（横100 × 縦133 の単位）。手前（下）からスタートして向こう（上）のゴールへ
 const C = {
-  W: 100, H: 133, start: { x: 50, y: 122 }, goalY: 12, r: 4, limit: 30000,
+  W: 100, H: 133, start: { x: 50, y: 122 }, goalY: 12, goalX: 25, r: 4, limit: 30000, // ゴールは上の左4分の1だけ
   walls: [[0, 95, 60, 4], [40, 62, 60, 4], [0, 30, 60, 4], [62, 104, 8, 8]],
-  holes: [[40, 80, 5], [70, 77, 4.5], [62, 46, 5], [25, 43, 4.5], [32, 18, 5], [70, 15, 4.5]],
+  holes: [[40, 80, 5], [70, 77, 4.5], [62, 46, 5], [24, 39, 4.5], [32, 18, 5], [70, 15, 4.5]],
   // 穴に落ちたら、通過した中で一番先の旗（チェックポイント）から再開
   checks: [{ y: 93, x: 80, cy: 88 }, { y: 60, x: 20, cy: 56 }, { y: 28, x: 80, cy: 24 }]
 };
@@ -556,7 +604,8 @@ function drawBall() {
   const k = (r.width / C.W) * d, c = course.getContext('2d');
   c.setTransform(k, 0, 0, k, 0, 0);
   c.fillStyle = '#e9d3b4'; c.fillRect(0, 0, C.W, C.H);
-  for (let i = 0; i < 10; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#2a1a14' : '#fff'; c.fillRect(i * 10, j * 6, 10, 6); }
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#2a1a14' : '#fff'; c.fillRect(i * 5, j * 6, 5, 6); }
+  c.fillStyle = '#e8432d'; c.font = '800 5px sans-serif'; c.textAlign = 'center'; c.fillText('GOAL', C.goalX / 2, 17.5);
   c.fillStyle = 'rgb(255 255 255 / .5)'; c.beginPath(); c.arc(C.start.x, C.start.y, 6, 0, 7); c.fill();
   C.holes.forEach(([x, y, rr]) => {
     const g = c.createRadialGradient(x, y - 1, rr * 0.2, x, y, rr);
@@ -633,7 +682,7 @@ function stepBall(now) {
     B.x += B.vx * dt; B.y += B.vy * dt; hitWalls();
     for (const [x, y, rr] of C.holes) if (Math.hypot(B.x - x, B.y - y) < rr * 0.7) { B.fall = 0.01; B.x = x; B.y = y; SFX.fall(); if (navigator.vibrate) navigator.vibrate(120); break; }
     C.checks.forEach((k, i) => { if (i > B.cp && B.y < k.y) { B.cp = i; SFX.check(); } });
-    if (B.y < C.goalY) {
+    if (B.y < C.goalY && B.x < C.goalX) {
       B.state = 'end'; SFX.goal(); const cs = Math.floor(el / 10);
       cur.ball = { cs }; $('bOver').innerHTML = 'GOAL!<small>結果は発表で</small>'; drawBall(); setTimeout(finish, 1400); return;
     }
@@ -671,15 +720,16 @@ $('nextReveal').addEventListener('click', () => {
 function revealOne() {
   const p = order[step], gold = p._rank === 1;
   SFX.tada(gold);
-  const sec = p.time && p.time.sec != null ? `（${p.time.sec.toFixed(2)}秒）` : '';
+  const PS = (o) => (o && o.pass ? '（パス）' : '');
+  const sec = p.time?.pass ? PS(p.time) : p.time && p.time.sec != null ? `（${p.time.sec.toFixed(2)}秒）` : '';
   const tl = (v) => (v === 'again' ? 'もう一回' : v < 0 ? '爆弾' : v);
   const tp = p.treasure ? p.treasure.picks : [], tlast = tp.length ? tp[tp.length - 1] : -1;
-  const tre = tp.length ? `（${tp.map((i) => (i === tlast ? `<b style="color:var(--red)">${tl(p.treasure.boxes[i])}</b>` : tl(p.treasure.boxes[i]))).join('・')}）` : '';
-  const bm = ballMap[p.id] || {}, bl = p.ball ? (p.ball.cs != null ? `（${(p.ball.cs / 100).toFixed(2)}秒・${bm.rank}位）` : '（タイムオーバー）') : '';
+  const tre = p.treasure?.pass ? PS(p.treasure) : tp.length ? `（${tp.map((i) => (i === tlast ? `<b style="color:var(--red)">${tl(p.treasure.boxes[i])}</b>` : tl(p.treasure.boxes[i]))).join('・')}）` : '';
+  const bm = ballMap[p.id] || {}, bl = p.ball?.pass ? PS(p.ball) : p.ball ? (p.ball.cs != null ? `（${(p.ball.cs / 100).toFixed(2)}秒・${bm.rank}位）` : '（タイムオーバー）') : '';
   $('revealCard').innerHTML = `<div class="rank ${gold ? 'gold' : ''}">${p._rank}位</div>
     <p class="who">${esc(p.name)}</p>
     ${p.smile?.photo ? `<img class="face" alt="" src="${esc(p.smile.photo)}">` : '<div class="face"></div>'}
-    <div class="bars">${bar('c1', '笑顔アップ', p.smile?.score || 0, 100, '')}${bar('c2', 'まん丸', p.circle?.score || 0, 100, '')}${bar('c3', 'タイムアタック', p.time?.score || 0, 130, sec)}${bar('c1', '宝箱', p.treasure?.score || 0, 100, tre)}${bar('c2', '玉転がし', bm.score || 0, 100, bl)}</div>
+    <div class="bars">${bar('c1', '笑顔アップ', p.smile?.score || 0, 100, PS(p.smile))}${bar('c2', 'まん丸', p.circle?.score || 0, 100, PS(p.circle))}${bar('c3', 'タイムアタック', p.time?.score || 0, 130, sec)}${bar('c1', '宝箱', p.treasure?.score || 0, 100, tre)}${bar('c2', '玉転がし', bm.score || 0, 100, bl)}</div>
     <div class="total">合計 <b>${total(p)}</b> 点</div>`;
   requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('#revealCard .fl').forEach((f) => (f.style.width = f.dataset.w + '%'))));
   if (gold) confetti();
@@ -687,9 +737,11 @@ function revealOne() {
   if (step < order.length) $('nextReveal').textContent = `つぎは ${order[step]._rank}位！`;
   else { $('nextReveal').hidden = true; renderTable(); }
 }
+// 表のマス：未挑戦は「-」、パスは「パス」
+const cell = (p, k, v) => (!p[k] ? '-' : p[k].pass ? 'パス' : v);
 function renderTable() {
   $('resTitle').textContent = 'おめでとう！'; $('resLead').textContent = '全員の得点一覧です。';
-  $('tbody').innerHTML = [...order].reverse().map((p) => `<tr><td>${p._rank}</td><td>${esc(p.name)}</td><td>${p.smile?.score ?? '-'}</td><td>${p.circle?.score ?? '-'}</td><td>${p.time?.score ?? '-'}</td><td>${p.treasure?.score ?? '-'}</td><td>${p.ball ? ballMap[p.id].score : '-'}</td><td><b>${total(p)}</b></td></tr>`).join('');
+  $('tbody').innerHTML = [...order].reverse().map((p) => `<tr><td>${p._rank}</td><td>${esc(p.name)}</td><td>${cell(p, 'smile', p.smile?.score)}</td><td>${cell(p, 'circle', p.circle?.score)}</td><td>${cell(p, 'time', p.time?.score)}</td><td>${cell(p, 'treasure', p.treasure?.score)}</td><td>${cell(p, 'ball', ballMap[p.id]?.score)}</td><td><b>${total(p)}</b></td></tr>`).join('');
   $('finalTable').hidden = false;
 }
 function confetti() {
